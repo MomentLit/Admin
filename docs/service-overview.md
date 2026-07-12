@@ -6,7 +6,7 @@ Admin
 
 ## Service Responsibility
 
-Admin-only moderation of spaces: approving or rejecting spaces that are pending review. This service does not own space creation, listing, update, deletion, image, or schedule behavior.
+Admin-only moderation of spaces: approving or rejecting spaces that are pending review, plus admin-only read access to the space list (excluding soft-deleted spaces) and space detail through the Space service's internal API. This service does not own space creation, update, deletion, image, or schedule behavior.
 
 ## Technology Stack
 
@@ -19,12 +19,12 @@ Admin-only moderation of spaces: approving or rejecting spaces that are pending 
 ## Main Package Structure
 
 - Main package: `com.example.admin`
-- Controller: `AdminController` handles the two visible `/admin/spaces/{space-id}/approve` and `/admin/spaces/{space-id}/reject` APIs.
-- Service: `AdminService` owns use-case orchestration for space approval/rejection (`synchronized` on each write method; no `@Transactional` since there is no local persistence).
-- Client: `SpaceClient` under `client` calls the Space service's internal API (`space-service.base-url`) with `RestClient`, forwarding the caller's `Authorization` header; its request/response records are under `client.dto`.
-- DTO: `AdminSpaceResponse` (record with `spaceId`) is under `dto.response`. `ApiResponse<T>` (record with `message`, `data`) under `global.dto` wraps responses; it has no HTTP status field, so status is set separately on `ResponseEntity`.
+- Controller: `AdminController` handles the four visible APIs: `GET /admin/spaces`, `GET /admin/spaces/{space-id}`, `PATCH /admin/spaces/{space-id}/approve`, and `PATCH /admin/spaces/{space-id}/reject`.
+- Service: `AdminService` owns use-case orchestration for space list/detail lookup and approval/rejection (`synchronized` on each write method, plain methods for reads; no `@Transactional` since there is no local persistence).
+- Client: `SpaceClient` under `client` calls the Space service's internal API (`space-service.base-url`) with `RestClient`, forwarding the caller's `Authorization` header; its request/response records are under `client.dto` and mirror the Space service's DTOs, using `@JsonProperty` snake_case mappings to match the Space service's JSON contract.
+- DTO: response records are under `dto.response` (`AdminSpaceResponse`, `AdminSpaceListResponses`/`AdminSpaceListResponse`, `AdminSpaceDetailResponse`, `AddressResponse`) and serialize camelCase field names; list/detail records map from the same-named `client.dto` records via static `from` factories. `ApiResponse<T>` (record with `message`, `data`, plus a static `fail(message)` factory) under `global.dto` wraps responses; it has no HTTP status field, so status is set separately on `ResponseEntity`.
 - Entity/domain: `ApprovalStatus` and `Role` enums under `entity`. No JPA entities or repositories exist in this service.
-- Global: `global.exception` (custom exception hierarchy), `global.security` (`JwtFilter`, `JwtProvider`, `UserPrincipal`), `global.config` (`SecurityConfig`), `global.util` (`ResponseUtil`).
+- Global: `global.exception` (custom exception hierarchy and `GlobalExceptionHandler`), `global.security` (`JwtFilter`, `JwtProvider`, `UserPrincipal`), `global.config` (`SecurityConfig`), `global.util` (`ResponseUtil`).
 
 ## Main Domains
 
@@ -36,12 +36,16 @@ No `SpaceImage` or `SpaceSchedule` entities exist in this service.
 
 ## Main Features
 
+- List all spaces excluding soft-deleted ones: only allowed when the authenticated role is `ADMIN`; read through the Space service's internal API without filters or pagination.
+- Look up one space detail by id: same authorization; soft-deleted or missing spaces yield `SpaceNotFoundException`.
 - Approve a pending space: only allowed when the authenticated role is `ADMIN` and the space's `adminStatus` is `PENDING`; sets it to `APPROVED`.
 - Reject a pending space: same authorization and precondition, sets `adminStatus` to `REJECTED`.
-- Both actions are idempotency-guarded: re-approving/rejecting a space that is no longer `PENDING` throws `PreconditionFailedException`.
+- Approve/reject are idempotency-guarded: re-approving/rejecting a space that is no longer `PENDING` throws `PreconditionFailedException`.
 
 ## Main APIs
 
+- `GET /admin/spaces` — lists all non-deleted spaces, returns `200` with `ApiResponse<AdminSpaceListResponses>`.
+- `GET /admin/spaces/{space-id}` — returns one space detail, returns `200` with `ApiResponse<AdminSpaceDetailResponse>`.
 - `PATCH /admin/spaces/{space-id}/approve` — approves a pending space, returns `202` with `ApiResponse<AdminSpaceResponse>`.
 - `PATCH /admin/spaces/{space-id}/reject` — rejects a pending space, returns `202` with `ApiResponse<AdminSpaceResponse>`.
 
@@ -49,18 +53,18 @@ Full details are in `API_SPEC.yaml`.
 
 ## Data Access Structure
 
-- No direct database access. `SpaceClient` reads a space's `adminStatus` via `GET /internal/spaces/{spaceId}/admin-status` and mutates it via `PATCH /internal/spaces/{spaceId}/admin-status` on the Space service, forwarding the caller's JWT in the `Authorization` header.
-- The Space service must expose these internal endpoints; their contract is defined by `client.dto.SpaceAdminStatusResponse` (`spaceId`, `adminStatus`) and `client.dto.SpaceAdminStatusUpdateRequest` (`adminStatus`).
+- No direct database access. `SpaceClient` reads the non-deleted space list via `GET /internal/spaces`, one space detail via `GET /internal/spaces/{spaceId}`, a space's `adminStatus` via `GET /internal/spaces/{spaceId}/admin-status`, and mutates the status via `PATCH /internal/spaces/{spaceId}/admin-status` on the Space service, forwarding the caller's JWT in the `Authorization` header.
+- The Space service must expose these internal endpoints; their contract is defined by the `client.dto` records `AdminSpaceListResponses`/`AdminSpaceListResponse`, `AdminSpaceDetailResponse`, `AddressResponse`, `SpaceAdminStatusResponse` (`spaceId`, `adminStatus`), and `SpaceAdminStatusUpdateRequest` (`adminStatus`). All of them use `@JsonProperty` snake_case mappings because the Space service serializes snake_case JSON.
 
 ## Exception Handling
 
-`AdminService` throws project-specific unchecked exceptions rooted at `AdminException extends RuntimeException`:
+`AdminService` and `SpaceClient` throw project-specific unchecked exceptions rooted at `AdminException extends RuntimeException`, mapped to HTTP responses by `global.exception.GlobalExceptionHandler` (`@RestControllerAdvice`) using `ApiResponse.fail`:
 
-- `ForbiddenException` — authenticated role is not `ADMIN`.
-- `SpaceNotFoundException` — space id does not exist.
-- `PreconditionFailedException` — space `adminStatus` is not `PENDING`.
-
-No `@ControllerAdvice` or global exception response mapper is visible, so HTTP status mapping for these exceptions is Needs confirmation.
+- `ForbiddenException` — authenticated role is not `ADMIN`; mapped to `403` with `[ERROR: Admin/Forbidden]`.
+- `SpaceNotFoundException` — space id does not exist or the space is soft-deleted; mapped to `404` with `[ERROR: Space/NotFound]`.
+- `PreconditionFailedException` — space `adminStatus` is not `PENDING`; mapped to `412` with `[ERROR: Admin/PreconditionFailed]`.
+- Any other `AdminException` — mapped to `500` with `[ERROR: Admin/?]`.
+- Any other `Exception` — mapped to `500` with `[ERROR: ?/?]` and a generic message.
 
 ## Test Structure
 
@@ -82,7 +86,7 @@ When API behavior changes, `API_SPEC.yaml` must be updated in the same PR.
 ## Needs Confirmation
 
 - `SecurityConfig` only defines request matchers for `/spaces*` paths (public reads plus authenticated mutations); no matcher covers `/admin/spaces/**`, so these endpoints fall through to the trailing `anyRequest().permitAll()` rule. Whether `AdminController` endpoints are intentionally left to be guarded only by the in-service `Role.ADMIN` check (rather than by Spring Security) needs confirmation.
-- `AdminService` reads `principal.role()` from `@AuthenticationPrincipal UserPrincipal` without a null check; an unauthenticated request (no/invalid JWT) would hit a `NullPointerException` instead of a controlled 401/403 response. Needs confirmation whether this is acceptable given the matcher behavior above.
-- HTTP status codes for `ForbiddenException`, `SpaceNotFoundException`, and `PreconditionFailedException` are Needs confirmation since no exception handler is visible.
+- `AdminController` reads `principal.role()` from `@AuthenticationPrincipal UserPrincipal` without a null check; an unauthenticated request (no/invalid JWT) would hit a `NullPointerException` (now surfaced as a controlled `500` by `GlobalExceptionHandler`) instead of a `401/403` response. Needs confirmation whether this is acceptable given the matcher behavior above.
+- `PreconditionFailedException` maps to `412` here while the Space service maps the same situation to `400` (`BadRequestException`); whether the two services should use the same status code is Needs confirmation.
 - Whether `UserRepository` is intended for future admin features (e.g., role lookup from the database instead of the JWT claim) is Needs confirmation.
 - Whether admin approve/reject actions should be audited/logged is not visible in code.
