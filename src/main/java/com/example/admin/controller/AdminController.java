@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -20,9 +21,10 @@ public class AdminController {
 
     @PatchMapping("/{space-id}/approve")
     public ResponseEntity<ApiResponse<AdminSpaceResponse>> spaceApprove(
-            @PathVariable("space-id") Long spaceId, @AuthenticationPrincipal UserPrincipal principal
+            @PathVariable("space-id") Long spaceId, @AuthenticationPrincipal UserPrincipal principal,
+            @RequestHeader("Authorization") String authorization
     ) {
-        AdminSpaceResponse response = adminService.adminSpaceApprove(spaceId,principal.role());
+        AdminSpaceResponse response = adminService.adminSpaceApprove(spaceId,principal.role(),authorization);
         ApiResponse<AdminSpaceResponse> apiResponse =
                 ResponseUtil.success("space approve",response);
         return ResponseEntity.status(202).body(apiResponse);
@@ -30,9 +32,10 @@ public class AdminController {
     }
     @PatchMapping("/{space-id}/reject")
     public ResponseEntity<ApiResponse<AdminSpaceResponse>> spaceReject(
-            @PathVariable("space-id") Long spaceId, @AuthenticationPrincipal UserPrincipal principal
+            @PathVariable("space-id") Long spaceId, @AuthenticationPrincipal UserPrincipal principal,
+            @RequestHeader("Authorization") String authorization
     ) {
-        AdminSpaceResponse response = adminService.adminSpaceReject(spaceId,principal.role());
+        AdminSpaceResponse response = adminService.adminSpaceReject(spaceId,principal.role(),authorization);
         ApiResponse<AdminSpaceResponse> apiResponse =
                 ResponseUtil.success("space reject",response);
         return ResponseEntity.status(202).body(apiResponse);
