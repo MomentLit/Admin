@@ -5,6 +5,102 @@ info:
   version: 1.0.0
 tags: []
 paths:
+  /admin/spaces:
+    get:
+      summary: spaceList
+      deprecated: false
+      description: >-
+        Admin-only. Returns all spaces excluding soft-deleted ones, fetched
+        from the Space service internal API. Returns 403 when the
+        authenticated role is not ADMIN.
+      tags: []
+      parameters:
+        - name: Authorization
+          in: header
+          description: ''
+          required: true
+          example: Bearer {{access_token}}
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: space list
+                  data:
+                    type: object
+                    properties:
+                      spaces:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AdminSpaceListResponse'
+          headers: {}
+        '403':
+          description: Authenticated role is not ADMIN.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+          headers: {}
+      security: []
+  /admin/spaces/{id}:
+    get:
+      summary: spaceDetail
+      deprecated: false
+      description: >-
+        Admin-only. Returns one space detail by id, fetched from the Space
+        service internal API. Returns 403 when the authenticated role is not
+        ADMIN and 404 when the space is soft-deleted or does not exist.
+      tags: []
+      parameters:
+        - name: id
+          in: path
+          description: ''
+          required: true
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          description: ''
+          required: true
+          example: Bearer {{access_token}}
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: space detail
+                  data:
+                    $ref: '#/components/schemas/AdminSpaceDetailResponse'
+          headers: {}
+        '403':
+          description: Authenticated role is not ADMIN.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+          headers: {}
+        '404':
+          description: Space is soft-deleted or does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+          headers: {}
+      security: []
   /admin/spaces/{id}/reject:
     patch:
       summary: adminSpaceReject
@@ -28,6 +124,27 @@ paths:
       responses:
         '202':
           description: ''
+          headers: {}
+        '403':
+          description: Authenticated role is not ADMIN.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+          headers: {}
+        '404':
+          description: Space is soft-deleted or does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+          headers: {}
+        '412':
+          description: Space adminStatus is not PENDING.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
           headers: {}
       security: []
   /admin/spaces/{id}/approve:
@@ -59,9 +176,138 @@ paths:
                 type: object
                 properties: {}
           headers: {}
+        '403':
+          description: Authenticated role is not ADMIN.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+          headers: {}
+        '404':
+          description: Space is soft-deleted or does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+          headers: {}
+        '412':
+          description: Space adminStatus is not PENDING.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+          headers: {}
       security: []
 components:
-  schemas: {}
+  schemas:
+    ApiErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        data:
+          nullable: true
+    AddressResponse:
+      type: object
+      properties:
+        sido:
+          type: string
+        sigungu:
+          type: string
+        eupMyeonDong:
+          type: string
+        roadAddress:
+          type: string
+        jibunAddress:
+          type: string
+        detailAddress:
+          type: string
+        postalCode:
+          type: string
+        lat:
+          type: number
+        lng:
+          type: number
+    AdminSpaceListResponse:
+      type: object
+      properties:
+        spaceId:
+          type: integer
+          format: int64
+        hostId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        aiSummary:
+          type: string
+        address:
+          $ref: '#/components/schemas/AddressResponse'
+        thumbnailUrl:
+          type: string
+        pricePerHour:
+          type: integer
+        adminStatus:
+          type: string
+          enum:
+            - PENDING
+            - APPROVED
+            - REJECTED
+        isActive:
+          type: boolean
+        category:
+          type: string
+        phone:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AdminSpaceDetailResponse:
+      type: object
+      properties:
+        spaceId:
+          type: integer
+          format: int64
+        hostId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        aiSummary:
+          type: string
+        address:
+          $ref: '#/components/schemas/AddressResponse'
+        thumbnailUrl:
+          type: string
+        imageUrls:
+          type: array
+          items:
+            type: string
+        pricePerHour:
+          type: integer
+        adminStatus:
+          type: string
+          enum:
+            - PENDING
+            - APPROVED
+            - REJECTED
+        isActive:
+          type: boolean
+        category:
+          type: string
+        phone:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
   responses: {}
   securitySchemes: {}
 servers: []

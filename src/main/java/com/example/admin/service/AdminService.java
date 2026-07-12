@@ -2,6 +2,8 @@ package com.example.admin.service;
 
 import com.example.admin.client.SpaceClient;
 import com.example.admin.client.dto.SpaceAdminStatusResponse;
+import com.example.admin.dto.response.AdminSpaceDetailResponse;
+import com.example.admin.dto.response.AdminSpaceListResponses;
 import com.example.admin.dto.response.AdminSpaceResponse;
 import com.example.admin.entity.ApprovalStatus;
 import com.example.admin.entity.Role;
@@ -14,6 +16,24 @@ import lombok.*;
 @RequiredArgsConstructor
 public class AdminService {
     private final SpaceClient spaceClient;
+
+    public AdminSpaceListResponses adminSpaceList(
+            String authenticatedRole, String authorization
+    ){
+        if (!Role.ADMIN.name().equals(authenticatedRole)){
+            throw new ForbiddenException("관리자만 가능합니다");
+        }
+        return AdminSpaceListResponses.from(spaceClient.getAdminSpaces(authorization));
+    }
+
+    public AdminSpaceDetailResponse adminSpaceDetail(
+            Long spaceId, String authenticatedRole, String authorization
+    ){
+        if (!Role.ADMIN.name().equals(authenticatedRole)){
+            throw new ForbiddenException("관리자만 가능합니다");
+        }
+        return AdminSpaceDetailResponse.from(spaceClient.getAdminSpace(spaceId, authorization));
+    }
 
     public synchronized AdminSpaceResponse adminSpaceApprove(
             Long spaceId, String authenticatedRole, String authorization

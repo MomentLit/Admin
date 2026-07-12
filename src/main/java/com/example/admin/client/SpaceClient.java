@@ -1,5 +1,7 @@
 package com.example.admin.client;
 
+import com.example.admin.client.dto.AdminSpaceDetailResponse;
+import com.example.admin.client.dto.AdminSpaceListResponses;
 import com.example.admin.client.dto.SpaceAdminStatusResponse;
 import com.example.admin.client.dto.SpaceAdminStatusUpdateRequest;
 import com.example.admin.entity.ApprovalStatus;
@@ -35,6 +37,37 @@ public class SpaceClient {
                 .baseUrl(baseUrl)
                 .requestFactory(requestFactory)
                 .build();
+    }
+
+    public AdminSpaceListResponses getAdminSpaces(String authorization) {
+        AdminSpaceListResponses response = restClient.get()
+                .uri("/internal/spaces")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .retrieve()
+                .body(AdminSpaceListResponses.class);
+
+        if (response == null) {
+            throw new SpaceNotFoundException("공간을 찾을 수 없습니다");
+        }
+
+        return response;
+    }
+
+    public AdminSpaceDetailResponse getAdminSpace(Long spaceId, String authorization) {
+        AdminSpaceDetailResponse response = restClient.get()
+                .uri("/internal/spaces/{spaceId}", spaceId)
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .retrieve()
+                .onStatus(status -> status.value() == 404, (request, res) -> {
+                    throw new SpaceNotFoundException("공간을 찾을 수 없습니다");
+                })
+                .body(AdminSpaceDetailResponse.class);
+
+        if (response == null) {
+            throw new SpaceNotFoundException("공간을 찾을 수 없습니다");
+        }
+
+        return response;
     }
 
     public SpaceAdminStatusResponse getAdminStatus(Long spaceId, String authorization) {
