@@ -5,7 +5,7 @@
 You are an AI coding assistant working inside this backend service repository.
 Your job is to help implement backend features while strictly following the existing architecture, conventions, API specification, and documentation.
 
-Service context: Space uses `com.example.space` and currently has this responsibility: Space creation, listing, detail lookup, update, soft deletion, owner space listing, schedule creation/listing/update/deletion, and image URL persistence.
+Service context: Space uses `com.example.admin` and currently has this responsibility: Space creation, listing, detail lookup, update, soft deletion, owner space listing, schedule creation/listing/update/deletion, and image URL persistence.
 
 ## Required Reading
 

@@ -13,25 +13,23 @@ Admin-only moderation of spaces: approving or rejecting spaces that are pending 
 - Language: Java 21
 - Framework: Spring Boot 4.1.0
 - Build Tool: Gradle
-- Database: PostgreSQL via Spring Data JPA; H2 test runtime dependency
+- Data access: no direct database access; space data is read and mutated through the Space service's internal API via `RestClient` (`SpaceClient`)
 - Other: Lombok. JWT (`io.jsonwebtoken:jjwt`) and Spring Security (stateless, no session) are used for authentication/authorization.
 
 ## Main Package Structure
 
 - Main package: `com.example.admin`
 - Controller: `AdminController` handles the two visible `/admin/spaces/{space-id}/approve` and `/admin/spaces/{space-id}/reject` APIs.
-- Service: `AdminService` owns transaction boundaries (`@Transactional(readOnly = true)` at class level, `@Transactional` plus `synchronized` on each write method) and use-case orchestration for space approval/rejection.
-- Repository: `SpaceRepository` and `UserRepository` extend `JpaRepository` directly with no derived query methods visible. `UserRepository` is defined but not referenced by `AdminService`.
+- Service: `AdminService` owns use-case orchestration for space approval/rejection (`synchronized` on each write method; no `@Transactional` since there is no local persistence).
+- Client: `SpaceClient` under `client` calls the Space service's internal API (`space-service.base-url`) with `RestClient`, forwarding the caller's `Authorization` header; its request/response records are under `client.dto`.
 - DTO: `AdminSpaceResponse` (record with `spaceId`) is under `dto.response`. `ApiResponse<T>` (record with `message`, `data`) under `global.dto` wraps responses; it has no HTTP status field, so status is set separately on `ResponseEntity`.
-- Entity/domain: `Space` (`entity.Space`, table `spaces`) and `User` (`entity.User`, table `users`) under `entity`, along with `ApprovalStatus`, `SpaceCategory`, and `Role` enums.
+- Entity/domain: `ApprovalStatus` and `Role` enums under `entity`. No JPA entities or repositories exist in this service.
 - Global: `global.exception` (custom exception hierarchy), `global.security` (`JwtFilter`, `JwtProvider`, `UserPrincipal`), `global.config` (`SecurityConfig`), `global.util` (`ResponseUtil`).
 
 ## Main Domains
 
-- `Space`: host-owned space record with `adminStatus` (`ApprovalStatus`), `category` (`SpaceCategory`), pricing, address, and soft-delete fields. Only `adminStatus` is mutated by this service, via `Space.update(ApprovalStatus)`.
-- `User`: has a `Role` (`ADMIN`, `USER`); not read or written by `AdminService`, only exposed via `UserRepository`.
+- `Space`: owned by the Space service; this service only reads and mutates its `adminStatus` through `SpaceClient`.
 - `ApprovalStatus`: `PENDING`, `APPROVED`, `REJECTED`.
-- `SpaceCategory`: `PRACTICE_ROOM`, `STUDIO`, `MEETING_ROOM`, `PARTY_ROOM`, `CLASSROOM`, `POPUP_STORE`, `OFFICE`, `HALL`, `CAFE`, `OTHER`.
 - `Role`: `ADMIN`, `USER`.
 
 No `SpaceImage` or `SpaceSchedule` entities exist in this service.
@@ -51,8 +49,8 @@ Full details are in `API_SPEC.yaml`.
 
 ## Data Access Structure
 
-- `SpaceRepository extends JpaRepository<Space, Long>` — no derived query methods; only `findById` is used, by `AdminService`.
-- `UserRepository extends JpaRepository<User, String>` — no derived query methods, and not currently used by `AdminService`.
+- No direct database access. `SpaceClient` reads a space's `adminStatus` via `GET /internal/spaces/{spaceId}/admin-status` and mutates it via `PATCH /internal/spaces/{spaceId}/admin-status` on the Space service, forwarding the caller's JWT in the `Authorization` header.
+- The Space service must expose these internal endpoints; their contract is defined by `client.dto.SpaceAdminStatusResponse` (`spaceId`, `adminStatus`) and `client.dto.SpaceAdminStatusUpdateRequest` (`adminStatus`).
 
 ## Exception Handling
 

@@ -46,7 +46,7 @@ paths:
         - name: Authorization
           in: header
           description: ''
-          required: false
+          required: true
           example: Bearer {{access_token}}
           schema:
             type: string
